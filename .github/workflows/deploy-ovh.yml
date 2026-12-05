@@ -1,6 +1,6 @@
 name: Deploy to OVH
 
-# Publishes the static site to the OVH hosting over FTPS.
+# Publishes the static site to the OVH hosting over SFTP (port 22 by default).
 # Runs on every push to main, or by hand (Actions > Deploy to OVH > Run workflow).
 
 on:
@@ -41,6 +41,8 @@ jobs:
       FTP_USER: ${{ secrets.OVH_FTP_USER }}
       FTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
       REMOTE_DIR: ${{ vars.OVH_REMOTE_DIR || 'www' }}
+      SFTP_PORT: ${{ vars.OVH_SFTP_PORT || '22' }}
+      KNOWN_HOSTS: ${{ vars.OVH_KNOWN_HOSTS }}
       # Push events always upload for real and never delete.
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
       DELETE_REMOTE: ${{ github.event_name == 'workflow_dispatch' && inputs.delete_remote || false }}
@@ -56,17 +58,25 @@ jobs:
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
-      - name: Write credentials for lftp
+      - name: Write credentials and host key
         run: |
           # lftp reads ~/.netrc, so the password never appears on a command line.
-          host="${FTP_HOST#ftp://}"; host="${host#ftps://}"; host="${host%%/*}"
+          host="${FTP_HOST#sftp://}"; host="${host#ftp://}"; host="${host%%/*}"
           umask 077
           printf 'machine %s login %s password %s\n' "$host" "$FTP_USER" "$FTP_PASSWORD" > ~/.netrc
+          mkdir -p ~/.ssh
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::OVH_KNOWN_HOSTS is not set; trusting the host key seen now. Pin it by saving the lines below as the variable OVH_KNOWN_HOSTS."
+            ssh-keyscan -p "$SFTP_PORT" "$host" 2>/dev/null | tee ~/.ssh/known_hosts
+            [ -s ~/.ssh/known_hosts ] || { echo "::error::Could not read the host key from $host:$SFTP_PORT"; exit 1; }
+          fi
           echo "FTP_HOST_CLEAN=$host" >> "$GITHUB_ENV"
 
-      - name: Upload with lftp (FTPS)
+      - name: Upload with lftp (SFTP)
         run: |
-          flags="--reverse --parallel=4 --verbose"
+          flags="--reverse --parallel=2 --verbose --no-perms"
           [ "$DELETE_REMOTE" = "true" ] && flags="$flags --delete"
           [ "$DRY_RUN" = "true" ] && flags="$flags --dry-run"
           excludes=""
@@ -75,15 +85,13 @@ jobs:
           done
           lftp -c "
             set cmd:fail-exit yes
-            set ftp:ssl-force true
-            set ftp:ssl-protect-data true
-            set ssl:verify-certificate yes
             set net:max-retries 3
-            open ftp://$FTP_HOST_CLEAN
+            set sftp:connect-program 'ssh -a -x -o StrictHostKeyChecking=yes -o PreferredAuthentications=password,keyboard-interactive'
+            open sftp://$FTP_HOST_CLEAN:$SFTP_PORT
             mirror $flags $excludes . '$REMOTE_DIR'
             bye
           "
 
       - name: Remove credentials
         if: always()
-        run: rm -f ~/.netrc
+        run: rm -f ~/.netrc ~/.ssh/known_hosts
