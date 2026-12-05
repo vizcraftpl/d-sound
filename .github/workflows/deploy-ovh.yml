@@ -1,0 +1,78 @@
+name: Deploy to OVH
+
+# Publishes the static site to the OVH hosting over FTPS.
+# Runs on every push to main, or by hand (Actions > Deploy to OVH > Run workflow).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "List what would change, upload nothing"
+        type: boolean
+        default: true
+      delete_remote:
+        description: "Also delete remote files that are not in the repo (removes old WordPress files)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ovh
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check local links
+        run: python3 .github/scripts/check_links.py
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      FTP_HOST: ${{ secrets.OVH_FTP_HOST }}
+      FTP_USER: ${{ secrets.OVH_FTP_USER }}
+      FTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
+      LFTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
+      REMOTE_DIR: ${{ vars.OVH_REMOTE_DIR || 'www' }}
+      # Push events always upload for real and never delete.
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+      DELETE_REMOTE: ${{ github.event_name == 'workflow_dispatch' && inputs.delete_remote || false }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets are set
+        run: |
+          for v in FTP_HOST FTP_USER FTP_PASSWORD; do
+            [ -n "${!v}" ] || { echo "::error::Missing secret OVH_${v}"; exit 1; }
+          done
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Upload with lftp (FTPS)
+        run: |
+          flags="--reverse --parallel=4 --verbose"
+          [ "$DELETE_REMOTE" = "true" ] && flags="$flags --delete"
+          [ "$DRY_RUN" = "true" ] && flags="$flags --dry-run"
+          excludes=""
+          for x in .git/ .github/ .claude/ .gitignore README.md .nojekyll; do
+            excludes="$excludes --exclude-glob $x"
+          done
+          lftp -c "
+            set cmd:fail-exit yes
+            set ftp:ssl-force true
+            set ftp:ssl-protect-data true
+            set ssl:verify-certificate yes
+            set net:max-retries 3
+            open -u '$FTP_USER' '$FTP_HOST'
+            mirror $flags $excludes . '$REMOTE_DIR'
+            bye
+          "
