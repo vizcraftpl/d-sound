@@ -62,13 +62,14 @@ jobs:
       - name: Write credentials and host key
         run: |
           host="${FTP_HOST#sftp://}"; host="${host#ftp://}"; host="${host%%/*}"
+          export FTP_HOST_CLEAN="$host"
           echo "FTP_HOST_CLEAN=$host" >> "$GITHUB_ENV"
           umask 077
           mkdir -p ~/.ssh
           if [ -n "$KNOWN_HOSTS" ]; then
             printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           else
-            echo "::warning::OVH_KNOWN_HOSTS is not set; trusting the host key seen now. Pin it by saving the lines below as the variable OVH_KNOWN_HOSTS."
+            echo "::warning::OVH_KNOWN_HOSTS is not set; trusting the host key seen now. To pin it, save the key lines below (replace *** with your SFTP host) as the variable OVH_KNOWN_HOSTS."
             ssh-keyscan -p "$SFTP_PORT" "$host" 2>/dev/null | tee ~/.ssh/known_hosts
             [ -s ~/.ssh/known_hosts ] || { echo "::error::Could not read the host key from $host:$SFTP_PORT"; exit 1; }
           fi
