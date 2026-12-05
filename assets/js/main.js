@@ -55,7 +55,7 @@
           slides[idx].classList.remove("active");
           idx = (idx + 1) % slides.length;
           slides[idx].classList.add("active");
-        }, 7000);
+        }, 4000);
       }
     };
 
