@@ -41,6 +41,7 @@ jobs:
       FTP_USER: ${{ secrets.OVH_FTP_USER }}
       FTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
       REMOTE_DIR: ${{ vars.OVH_REMOTE_DIR || 'www' }}
+      HOME_DIR: ${{ vars.OVH_HOME_DIR || '/homez.956/dsoundc' }}
       SFTP_PORT: ${{ vars.OVH_SFTP_PORT || '22' }}
       KNOWN_HOSTS: ${{ vars.OVH_KNOWN_HOSTS }}
       # Push events always upload for real and never delete.
@@ -60,10 +61,9 @@ jobs:
 
       - name: Write credentials and host key
         run: |
-          # lftp reads ~/.netrc, so the password never appears on a command line.
           host="${FTP_HOST#sftp://}"; host="${host#ftp://}"; host="${host%%/*}"
+          echo "FTP_HOST_CLEAN=$host" >> "$GITHUB_ENV"
           umask 077
-          printf 'machine %s login %s password %s\n' "$host" "$FTP_USER" "$FTP_PASSWORD" > ~/.netrc
           mkdir -p ~/.ssh
           if [ -n "$KNOWN_HOSTS" ]; then
             printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
@@ -72,7 +72,13 @@ jobs:
             ssh-keyscan -p "$SFTP_PORT" "$host" 2>/dev/null | tee ~/.ssh/known_hosts
             [ -s ~/.ssh/known_hosts ] || { echo "::error::Could not read the host key from $host:$SFTP_PORT"; exit 1; }
           fi
-          echo "FTP_HOST_CLEAN=$host" >> "$GITHUB_ENV"
+          # Login line for lftp, quoted so any character in the password is safe.
+          python3 - <<'PY'
+          import os
+          q = lambda v: '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+          with open(os.path.expanduser("~/.lftp-login"), "w") as f:
+              f.write("open -u %s,%s sftp://%s:%s\n" % (q(os.environ["FTP_USER"]), q(os.environ["FTP_PASSWORD"]), os.environ["FTP_HOST_CLEAN"], os.environ["SFTP_PORT"]))
+          PY
 
       - name: Upload with lftp (SFTP)
         run: |
@@ -87,11 +93,13 @@ jobs:
             set cmd:fail-exit yes
             set net:max-retries 3
             set sftp:connect-program 'ssh -a -x -o StrictHostKeyChecking=yes -o PreferredAuthentications=password,keyboard-interactive'
-            open sftp://$FTP_HOST_CLEAN:$SFTP_PORT
+            source $HOME/.lftp-login
+            cd '$HOME_DIR'
+            pwd
             mirror $flags $excludes . '$REMOTE_DIR'
             bye
           "
 
       - name: Remove credentials
         if: always()
-        run: rm -f ~/.netrc ~/.ssh/known_hosts
+        run: rm -f ~/.lftp-login ~/.ssh/known_hosts
