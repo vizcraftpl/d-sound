@@ -10,7 +10,8 @@ index.html                 Polish one-pager (default)
 polityka-prywatnosci.html  Polish privacy policy
 en/index.html              English one-pager
 en/privacy.html            English privacy policy
-assets/css/style.css       Shared styles (stage-dark theme, brand-red accent)
+assets/css/tokens.css      Design tokens (dark and light), from the D-Sound design system
+assets/css/style.css       Shared styles, built on the tokens
 assets/js/main.js          Nav, scroll reveals, counters, contact form
 assets/img/logo.png        Original D-Sound logo (full size, from the old site)
 assets/img/logo-small.png  256px version used in the header/footer
@@ -37,7 +38,19 @@ e-mail client). For real in-page sending:
 2. Put the endpoint URL into `FORM_ENDPOINT` at the top of `assets/js/main.js`,
    e.g. `var FORM_ENDPOINT = "https://formspree.io/f/abcdwxyz";`
 
-## Deploying
+## Deploying to OVH (GitHub Actions)
+
+`.github/workflows/deploy-ovh.yml` checks local links, then uploads the site to the OVH hosting over FTPS on every push to `main`. Set up once:
+
+1. Repo **Settings > Environments**: create `production` (optionally require a reviewer).
+2. In that environment add secrets `OVH_FTP_HOST` (e.g. `ftp.cluster0XX.hosting.ovh.net`), `OVH_FTP_USER`, `OVH_FTP_PASSWORD`.
+3. Optional variable `OVH_REMOTE_DIR` (default `www`, the OVH web root).
+4. **Actions > Deploy to OVH > Run workflow** with *dry run* on. Read the file list.
+5. Run again with *dry run* off. Pushes to `main` deploy from then on.
+
+Pushes never delete remote files. To remove the old WordPress files at cutover, run the workflow by hand with *delete_remote* on, after a dry run. Back up the OVH web root first.
+
+## Deploying elsewhere
 
 Upload all files to any static host — Cloudflare Pages, Netlify, GitHub Pages,
 or the existing hosting's public directory (replacing WordPress). No server-side
@@ -46,9 +59,11 @@ code is required. Remember to keep `https://d-sound.pl` as the canonical domain
 
 ## Customizing
 
-- **Accent color**: `--accent` is `#ee3730`, sampled from the original logo.
-  Change it (and `--accent-soft` plus the handful of `rgba(238, 55, 48, …)`
-  values) in `assets/css/style.css`; `favicon.svg` uses the same red.
+- **Theme**: all colours, radii, shadows and fonts come from `assets/css/tokens.css`,
+  a copy of `d-sound/tokens.css` in [vizcraftpl/design-systems](https://github.com/vizcraftpl/design-systems).
+  Change tokens there and re-copy; do not edit the copy. `--accent` is the logo red
+  `#ee3730` (graphics only); red text uses `--accent-text`, the primary button `--accent-button`.
+  The logo files are never altered.
 - **Hero photos**: drop `.jpg` files into `assets/img/hero/` named `1.jpg`,
   `2.jpg`, `3.jpg`, … with no gaps (loading stops at the first missing number,
   12 max). They crossfade every 7 s with a slow zoom, under the equalizer
