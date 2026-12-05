@@ -5,7 +5,7 @@
   // Formspree endpoint. Set to e.g. "https://formspree.io/f/abcdwxyz" after
   // creating a form at formspree.io. Left empty, the form falls back to
   // opening the visitor's e-mail client (mailto).
-  var FORM_ENDPOINT = "";
+  var FORM_ENDPOINT = "https://formspree.io/f/mrpkgbqk";
   var CONTACT_EMAIL = "info@d-sound.pl";
 
   var isEnglish = document.documentElement.lang === "en";
