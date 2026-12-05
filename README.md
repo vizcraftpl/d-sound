@@ -40,12 +40,12 @@ e-mail client). For real in-page sending:
 
 ## Deploying to OVH (GitHub Actions)
 
-`.github/workflows/deploy-ovh.yml` checks local links, then uploads the site to the OVH hosting over FTPS on every push to `main`. Set up once:
+`.github/workflows/deploy-ovh.yml` checks local links, then uploads the site to the OVH hosting over SFTP on every push to `main`. Set up once:
 
 1. Repo **Settings > Environments**: create `production` (optionally require a reviewer).
-2. In that environment add secrets `OVH_FTP_HOST` (e.g. `ftp.cluster0XX.hosting.ovh.net`), `OVH_FTP_USER`, `OVH_FTP_PASSWORD`.
-3. Optional variable `OVH_REMOTE_DIR` (default `www`, the OVH web root).
-4. **Actions > Deploy to OVH > Run workflow** with *dry run* on. Read the file list.
+2. In that environment add secrets `OVH_FTP_HOST` (e.g. `ssh.cluster0XX.hosting.ovh.net`, no `sftp://` needed), `OVH_FTP_USER`, `OVH_FTP_PASSWORD`.
+3. Optional variables: `OVH_REMOTE_DIR` (default `www`, the OVH web root), `OVH_SFTP_PORT` (default `22`), `OVH_KNOWN_HOSTS` (the host key lines, see step 4).
+4. Run **Actions > Deploy to OVH > Run workflow** with *dry run* on. The log prints the host key lines; save them as `OVH_KNOWN_HOSTS` so later runs verify the server instead of trusting it blindly.
 5. Run again with *dry run* off. Pushes to `main` deploy from then on.
 
 Pushes never delete remote files. To remove the old WordPress files at cutover, run the workflow by hand with *delete_remote* on, after a dry run. Back up the OVH web root first.
