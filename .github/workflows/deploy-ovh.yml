@@ -40,7 +40,6 @@ jobs:
       FTP_HOST: ${{ secrets.OVH_FTP_HOST }}
       FTP_USER: ${{ secrets.OVH_FTP_USER }}
       FTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
-      LFTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
       REMOTE_DIR: ${{ vars.OVH_REMOTE_DIR || 'www' }}
       # Push events always upload for real and never delete.
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
@@ -57,6 +56,14 @@ jobs:
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
+      - name: Write credentials for lftp
+        run: |
+          # lftp reads ~/.netrc, so the password never appears on a command line.
+          host="${FTP_HOST#ftp://}"; host="${host#ftps://}"; host="${host%%/*}"
+          umask 077
+          printf 'machine %s login %s password %s\n' "$host" "$FTP_USER" "$FTP_PASSWORD" > ~/.netrc
+          echo "FTP_HOST_CLEAN=$host" >> "$GITHUB_ENV"
+
       - name: Upload with lftp (FTPS)
         run: |
           flags="--reverse --parallel=4 --verbose"
@@ -72,7 +79,11 @@ jobs:
             set ftp:ssl-protect-data true
             set ssl:verify-certificate yes
             set net:max-retries 3
-            open -u '$FTP_USER' '$FTP_HOST'
+            open ftp://$FTP_HOST_CLEAN
             mirror $flags $excludes . '$REMOTE_DIR'
             bye
           "
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f ~/.netrc
