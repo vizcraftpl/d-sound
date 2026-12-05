@@ -44,7 +44,7 @@ e-mail client). For real in-page sending:
 
 1. Repo **Settings > Environments**: create `production` (optionally require a reviewer).
 2. In that environment add secrets `OVH_FTP_HOST` (e.g. `ssh.cluster0XX.hosting.ovh.net`, no `sftp://` needed), `OVH_FTP_USER`, `OVH_FTP_PASSWORD`.
-3. Optional variables: `OVH_REMOTE_DIR` (default `www`, the OVH web root), `OVH_SFTP_PORT` (default `22`), `OVH_KNOWN_HOSTS` (the host key lines, see step 4).
+3. Optional variables: `OVH_HOME_DIR` (default `/homez.956/dsoundc`, your OVH home), `OVH_REMOTE_DIR` (default `www`, the web root inside it), `OVH_SFTP_PORT` (default `22`), `OVH_KNOWN_HOSTS` (the host key lines, see step 4).
 4. Run **Actions > Deploy to OVH > Run workflow** with *dry run* on. The log prints the host key lines; save them as `OVH_KNOWN_HOSTS` so later runs verify the server instead of trusting it blindly.
 5. Run again with *dry run* off. Pushes to `main` deploy from then on.
 
